@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { Sidebar, type WorkspaceView } from "./components/Sidebar";
 import { ChatView } from "./components/ChatView";
 import type {
@@ -46,7 +48,19 @@ function Icon({name,style}:{name:IconName;style?:React.CSSProperties}) {
 
 const LIMIT_MB=4;
 
+function ThemeToggle({theme,onToggle}:{theme:"light"|"dark";onToggle:()=>void}) {
+  return <button
+    type="button"
+    className="theme-toggle"
+    onClick={onToggle}
+    aria-label={`Switch to ${theme==="dark"?"light":"dark"} mode`}
+    title={`Switch to ${theme==="dark"?"light":"dark"} mode`}
+  ><span className="sun-icon">☀️</span><span className="moon-icon">🌙</span><span className="eclipse"><i></i></span></button>;
+}
+
 export default function Home() {
+  const pathname=usePathname();
+  const router=useRouter();
   const [documents,setDocuments]=useState<KnowledgeDocument[]>([]);
   const [chatDocuments,setChatDocuments]=useState<KnowledgeDocument[]>([]);
   const [chats,setChats]=useState<Conversation[]>([]);
@@ -59,7 +73,7 @@ export default function Home() {
   const [isMobile,setIsMobile]=useState(false);
   const [authUser,setAuthUser]=useState<AuthUser|null>(null);
   const [authReady,setAuthReady]=useState(false);
-  const [authMode,setAuthMode]=useState<AuthMode>("login");
+  const [authMode,setAuthMode]=useState<AuthMode>(pathname==="/signup"?"register":"login");
   const [authFields,setAuthFields]=useState<AuthFields>({name:"",email:"",password:"",otp:"",newPassword:""});
   const [authBusy,setAuthBusy]=useState(false);
   const [authMessage,setAuthMessage]=useState("");
@@ -235,6 +249,7 @@ export default function Home() {
       if(authMode==="verify"){setAuthMode("login");setAuthFields(fields=>({...fields,password:"",otp:"",newPassword:""}));setAuthMessage(data.message);return;}
       setAuthUser(data);setAuthFields(fields=>({...fields,password:""}));
       try{const loadedChats=await loadWorkspace();await restoreMostRecentChat(loadedChats);}catch(error){setStatus(String(error));}
+      router.replace("/");
     } catch(error) {
       setAuthError(error instanceof Error?error.message:"Authentication failed");
     } finally {
@@ -257,6 +272,7 @@ export default function Home() {
     setDocuments([]);setChatDocuments([]);setChats([]);
     setTopicMastery([]);setKnowledgeGaps([]);
     setInitialMessages([]);setConversationId(crypto.randomUUID());setView("chat");
+    router.replace("/");
   }
 
   async function addToGaps(question:string,answer:string,sources:Source[]) {
@@ -303,9 +319,42 @@ export default function Home() {
     return ()=>window.removeEventListener("resize",checkMobile);
   },[]);
 
+  useEffect(()=>{
+    if(pathname==="/signup")setAuthMode("register");
+    else if(pathname==="/login")setAuthMode("login");
+  },[pathname]);
+
+  useEffect(()=>{
+    if(authReady&&authUser&&(pathname==="/login"||pathname==="/signup"))router.replace("/");
+  },[authReady,authUser,pathname,router]);
+
   const currentChatTitle=chats.find(chat=>chat.id===conversationId)?.title||"New study session";
-  if(!authReady)return <main className="auth-shell"><div className="auth-loading">Opening your study space…</div></main>;
-  if(!authUser)return <main className="auth-shell"><section className="auth-card">
+  if(!authReady&&pathname!=="/")return <main className="auth-shell"><div className="auth-loading">Opening your study space…</div></main>;
+  if(!authUser&&pathname==="/")return <main className="landing-shell">
+    <header className="landing-header">
+      <ThemeToggle theme={theme} onToggle={toggleTheme}/>
+      <Link className="landing-login" href="/login">Log in</Link>
+      <Link className="landing-signup" href="/signup">Create account</Link>
+    </header>
+    <section className="landing-hero">
+      <div className="logo-orbit landing-mark"><span>S</span></div>
+      <span className="landing-eyebrow">YOUR PERSONAL STUDY SPACE</span>
+      <h1>StudyRAG</h1>
+      <blockquote>“Turn your notes into lasting understanding.”</blockquote>
+      <p>Ask questions, explore your materials, and build confidence one idea at a time.</p>
+      <div className="landing-actions">
+        <Link className="landing-signup landing-primary-action" href="/signup">Create your account</Link>
+        <Link className="landing-login landing-secondary-action" href="/login">Log in</Link>
+      </div>
+    </section>
+    <div className="landing-footer">Your documents. Your learning. All in one place.</div>
+  </main>;
+  if(!authUser)return <main className="auth-shell">
+    <div className="auth-public-header">
+      <Link href="/" className="auth-home-link">← StudyRAG home</Link>
+      <ThemeToggle theme={theme} onToggle={toggleTheme}/>
+    </div>
+    <section className="auth-card">
     <div className="auth-brand"><div className="logo-orbit"><span>S</span></div><div><strong>StudyRAG</strong><small>Your personal study space</small></div></div>
     <div className="auth-intro"><span className="nav-label">{authMode==="register"?"GET STARTED":authMode==="forgot"||authMode==="verify"?"ACCOUNT RECOVERY":"WELCOME BACK"}</span><h1>{authMode==="register"?"Create your account":authMode==="forgot"?"Reset your password":authMode==="verify"?"Check your email":"Sign in to StudyRAG"}</h1><p>{authMode==="verify"?"Enter the six-digit code and choose a new password.":authMode==="forgot"?"Enter the name and email address associated with your account.":authMode==="register"?"Save your study materials and conversations in one place.":"Continue learning with your study materials."}</p></div>
     <form className="auth-form" onSubmit={submitAuth}>
@@ -317,7 +366,7 @@ export default function Home() {
       {authMessage&&<p className="auth-feedback" role="status">{authMessage}</p>}
       <button className="auth-submit" type="submit" disabled={authBusy}>{authBusy?"Please wait…":authMode==="register"?"Create account":authMode==="forgot"?"Send verification code":authMode==="verify"?"Change password":"Sign in"}</button>
     </form>
-    <div className="auth-links">{authMode==="login"?<><button type="button" onClick={()=>{setAuthMode("forgot");setAuthMessage("");setAuthError("");}}>Forgot password?</button><span>New here? <button type="button" onClick={()=>{setAuthMode("register");setAuthMessage("");setAuthError("");}}>Create an account</button></span></>:authMode==="register"?<span>Already have an account? <button type="button" onClick={()=>{setAuthMode("login");setAuthError("");}}>Sign in</button></span>:<button type="button" onClick={()=>{setAuthMode("login");setAuthMessage("");setAuthError("");}}>Back to sign in</button>}</div>
+    <div className="auth-links">{authMode==="login"?<><button type="button" onClick={()=>{setAuthMode("forgot");setAuthMessage("");setAuthError("");}}>Forgot password?</button><span>New here? <Link href="/signup">Create an account</Link></span></>:authMode==="register"?<span>Already have an account? <Link href="/login">Sign in</Link></span>:<button type="button" onClick={()=>{setAuthMode("login");setAuthMessage("");setAuthError("");router.replace("/login");}}>Back to sign in</button>}</div>
   </section></main>;
 
   return <main className="app-shell">
@@ -336,7 +385,7 @@ export default function Home() {
         <div className="workspace-title"><h1>{view==="chat"?"Ask your notes":view==="exam"?"Exam":view==="gaps"?"Knowledge gaps":"Study library"}</h1>{view==="chat"&&<p>Answers come from your uploaded material, with sources.</p>}</div>
         <div className="header-controls">
           <label className="language-control"><span>Language</span><select value={responseLanguage} onChange={event=>setResponseLanguage(event.target.value as ResponseLanguage)} aria-label="Response language"><option value="auto">Auto detect</option><option value="English">English</option><option value="Telugu">Telugu</option><option value="Hindi">Hindi</option><option value="Tamil">Tamil</option></select></label>
-          <button className="theme-toggle" onClick={toggleTheme} aria-label={`Switch to ${theme==="dark"?"light":"dark"} mode`} title={`Switch to ${theme==="dark"?"light":"dark"} mode`}><span className="sun-icon">☀️</span><span className="moon-icon">🌙</span><span className="eclipse"><i></i></span></button>
+          <ThemeToggle theme={theme} onToggle={toggleTheme}/>
         </div>
       </header>
 

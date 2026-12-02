@@ -30,7 +30,9 @@ Python 3.12+:
     # Linux/macOS: source .venv/bin/activate
     pip install -r requirements.txt
 
-Copy `.env.example` to `.env` and set `MONGODB_URI` and `MONGODB_DATABASE` for persistent library and chat data. You may also set `GROQ_API_KEY`.
+Copy `.env.example` to `.env` (`Copy-Item .env.example .env` in PowerShell) and set
+`MONGODB_URI` and `MONGODB_DATABASE` for persistent library and chat data. You may
+also set `GROQ_API_KEY`.
 For image descriptions, optionally set `GROQ_VISION_MODEL` (the default is
 `qwen/qwen3.8-27b`).
 
@@ -40,8 +42,12 @@ characters, plus `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and
 `SMTP_FROM_EMAIL` to deliver reset codes. Use SMTP port `465` for implicit TLS;
 other ports use STARTTLS. Reset codes expire after 10 minutes and allow five
 verification attempts. Without SMTP configured, password-reset email delivery
-is unavailable. Documents, conversations, exams, saved gaps, and mastery history
-are scoped to the signed-in account.
+is unavailable. For Gmail, enable 2-Step Verification and use a Google App
+Password as `SMTP_PASSWORD` (not the normal account password); set
+`SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, and use the Gmail address for both
+`SMTP_USERNAME` and `SMTP_FROM_EMAIL`. Restart FastAPI after changing `.env`.
+Documents, conversations, exams, saved gaps, and mastery history are scoped to
+the signed-in account.
 
 The chat retrieves chunks from the user's documents and streams grounded answers
 with source references. Chat uses `GROQ_CHAT_MODEL` (default

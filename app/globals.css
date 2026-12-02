@@ -926,6 +926,7 @@ button:disabled{cursor:not-allowed;opacity:.55}
 }
 
 .auth-shell{
+  position:relative;
   min-height:100vh;
   display:grid;
   place-items:center;
@@ -981,6 +982,17 @@ button:disabled{cursor:not-allowed;opacity:.55}
 .auth-links button{border:0;padding:0;background:none;color:var(--cyan);font:inherit}
 .auth-links button:hover{text-decoration:underline}
 .auth-loading{color:var(--soft);font-size:14px}
+.auth-public-header{
+  position:absolute;
+  top:24px;
+  left:clamp(16px,5vw,64px);
+  right:clamp(16px,5vw,64px);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+}
+.auth-home-link{color:var(--soft);font-size:13px;text-decoration:none}
+.auth-home-link:hover{color:var(--cyan)}
 .account-control{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:11px}
 .account-control span{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .account-control button{border:1px solid var(--line-strong);border-radius:8px;padding:7px 10px;background:var(--panel);color:var(--text);font-size:11px}
@@ -990,6 +1002,112 @@ button:disabled{cursor:not-allowed;opacity:.55}
   .auth-card{padding:25px 20px}
   .auth-links{align-items:flex-start;flex-direction:column}
   .account-control span{display:none}
+}
+
+.landing-shell{
+  position:relative;
+  min-height:100vh;
+  min-height:100svh;
+  display:grid;
+  place-items:center;
+  overflow:hidden;
+  isolation:isolate;
+  padding:32px 20px;
+  background:var(--aurora) center/cover no-repeat fixed,var(--bg);
+}
+.landing-shell::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  background:radial-gradient(ellipse at 50% 45%,rgba(55,93,177,.16),transparent 58%);
+}
+.landing-header{
+  position:absolute;
+  top:clamp(16px,3vw,30px);
+  right:clamp(16px,5vw,64px);
+  display:flex;
+  align-items:center;
+  gap:12px;
+}
+.landing-login,.landing-signup{
+  min-height:44px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  padding:0 17px;
+  border:1px solid var(--line-strong);
+  border-radius:11px;
+  font-size:13px;
+  font-weight:600;
+  text-decoration:none;
+  transition:transform .2s,border-color .2s,background .2s;
+}
+.landing-login{background:var(--panel);color:var(--text)}
+.landing-signup{
+  border-color:rgba(110,231,255,.4);
+  background:linear-gradient(110deg,rgba(45,121,230,.72),rgba(119,74,193,.68));
+  color:#fff;
+  box-shadow:0 9px 26px rgba(45,95,190,.2);
+}
+.landing-login:hover,.landing-signup:hover{transform:translateY(-2px);border-color:var(--cyan)}
+.landing-hero{
+  width:min(100%,760px);
+  display:grid;
+  justify-items:center;
+  text-align:center;
+  padding:48px 20px;
+}
+.landing-mark{width:64px;height:64px;margin-bottom:25px}
+.landing-mark span{font-size:25px}
+.landing-eyebrow{
+  color:var(--cyan);
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.2em;
+}
+.landing-hero h1{
+  margin:12px 0 8px;
+  font:700 clamp(52px,10vw,88px)/1.05 "Space Grotesk",sans-serif;
+  letter-spacing:-.06em;
+  background:linear-gradient(105deg,var(--text),#a9c5ff 52%,#cf9aff);
+  background-clip:text;
+  -webkit-background-clip:text;
+  color:transparent;
+}
+:root[data-theme=light] .landing-hero h1{background-image:linear-gradient(105deg,#192650,#386ec4 52%,#8453c3)}
+.landing-hero blockquote{
+  margin:12px 0;
+  color:var(--soft);
+  font:500 clamp(16px,2.6vw,21px)/1.5 "Space Grotesk",sans-serif;
+}
+.landing-hero>p{
+  max-width:490px;
+  margin:6px 0 27px;
+  color:var(--muted);
+  font-size:14px;
+  line-height:1.75;
+}
+.landing-actions{display:flex;align-items:center;justify-content:center;gap:12px}
+.landing-primary-action,.landing-secondary-action{min-height:48px;padding-inline:22px}
+.landing-footer{
+  position:absolute;
+  bottom:clamp(18px,4vh,36px);
+  color:var(--muted);
+  font-size:11px;
+  letter-spacing:.04em;
+  text-align:center;
+}
+@media(max-width:560px){
+  .landing-header{top:14px;right:14px;gap:7px}
+  .landing-login,.landing-signup{min-height:42px;padding-inline:11px;font-size:12px}
+  .landing-header .theme-toggle{width:48px;min-width:48px}
+  .landing-hero{padding:42px 8px}
+  .landing-mark{width:56px;height:56px}
+  .landing-actions{width:100%;flex-direction:column}
+  .landing-actions a{width:min(100%,320px)}
+  .landing-footer{max-width:90%;bottom:16px}
+  .auth-public-header{top:14px;left:16px;right:16px}
 }
 
 .blueprint-nav{margin-top:14px}

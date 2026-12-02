@@ -3,6 +3,7 @@ from pathlib import Path
 import api.index as api
 from api.app.db import Database
 from api.app.rag import RAG
+from fastapi.testclient import TestClient
 
 
 def test_chat_context_expands_queries_that_miss_document_wording(tmp_path, monkeypatch):
@@ -141,6 +142,150 @@ def test_chat_context_uses_previous_topic_for_short_follow_up_without_groq(
 
     assert len(result["results"]) == 1
     assert "Photosynthesis converts sunlight" in result["fallback_answer"]
+
+def test_second_chat_context_request_retrieves_average_pooling_follow_up(
+    tmp_path, monkeypatch,
+):
+    database = Database(str(Path(tmp_path) / "sequential-follow-up.db"))
+    document_id = database.create_document("vision.txt", ".txt", owner_id="student")
+    database.insert_chunks(document_id, [{
+        "page": 4,
+        "section": "Pooling",
+        "content": (
+            "Max pooling selects the maximum value in each local region. "
+            "Average pooling computes the mean value in each region."
+        ),
+    }])
+    database.ensure_conversation("pooling-chat", "student")
+    assert database.link_document_to_conversation(
+        "pooling-chat", document_id, "student",
+    )
+
+    class DisabledLLM:
+        enabled = False
+
+    monkeypatch.setattr(api, "db", database)
+    monkeypatch.setattr(api, "rag", RAG(database))
+    monkeypatch.setattr(api, "llm", DisabledLLM())
+    user = {"id": "student"}
+
+    first_question = "Explain pooling."
+    first_route = api.classify_query(first_question, False)
+    first_result = api.chat_context(
+        api.ChatContextRequest(
+            conversation_id="pooling-chat", message=first_question,
+        ),
+        user,
+    )
+    assert len(first_result["results"]) == 1
+    api.persist_chat_messages(
+        "pooling-chat",
+        api.PersistChatMessagesRequest(
+            user_message=first_question,
+            assistant_message="Max pooling selects the maximum value in each local region.",
+            sources=[{
+                key: first_result["results"][0][key]
+                for key in ("chunk_id", "document_id", "document", "page", "score")
+            }],
+        ),
+        user,
+    )
+
+    second_question = "What does average pooling compute?"
+    history = database.get_messages("pooling-chat", owner_id="student")
+    second_route = api.classify_query(second_question, bool(history))
+    linked_documents = database.list_conversation_documents("pooling-chat", "student")
+    second_result = api.chat_context(
+        api.ChatContextRequest(
+            conversation_id="pooling-chat", message=second_question,
+        ),
+        user,
+    )
+    assert first_route == "explanation"
+    assert second_route == "general"
+    assert len(history) == 2
+    assert [item["role"] for item in history] == ["user", "assistant"]
+    assert [item["id"] for item in linked_documents] == [document_id]
+    assert len(second_result["results"]) == 1
+    assert "Average pooling computes the mean" in second_result["results"][0]["content"]
+
+def test_chat_endpoint_passes_ordered_history_to_second_llm_call(
+    tmp_path, monkeypatch, caplog,
+):
+    database = Database(str(Path(tmp_path) / "sequential-chat-endpoint.db"))
+    document_id = database.create_document("biology.txt", ".txt", owner_id="student")
+    database.insert_chunks(document_id, [{
+        "page": 1,
+        "section": "",
+        "content": "Photosynthesis converts sunlight into glucose.",
+    }])
+    database.ensure_conversation("photosynthesis-chat", "student")
+    assert database.link_document_to_conversation(
+        "photosynthesis-chat", document_id, "student",
+    )
+
+    class TracingLLM:
+        enabled = True
+
+        def __init__(self):
+            self.calls = []
+
+        def answer(self, question, language, results, executor, schemas, **kwargs):
+            self.calls.append({
+                "question": question,
+                "history": kwargs["history"],
+                "route": kwargs["route"],
+                "results": results,
+            })
+            if len(self.calls) == 2:
+                raise RuntimeError("simulated Groq 429")
+            return f"Answer {len(self.calls)}", []
+
+    fake_llm = TracingLLM()
+    user = {"id": "student"}
+    monkeypatch.setattr(api, "db", database)
+    monkeypatch.setattr(api, "rag", RAG(database))
+    monkeypatch.setattr(api, "llm", fake_llm)
+    monkeypatch.setitem(api.app.dependency_overrides, api.require_user, lambda: user)
+    client = TestClient(api.app)
+
+    first_question = "What is photosynthesis?"
+    first_route = api.classify_query(first_question, False)
+    first_query = api.retrieval_query(first_question, [], first_route)
+    first_response = client.post("/api/chat", json={
+        "conversation_id": "photosynthesis-chat",
+        "message": first_question,
+    })
+    assert first_response.status_code == 200
+
+    follow_up = "Explain that more."
+    history = database.get_messages("photosynthesis-chat", owner_id="student")
+    follow_up_route = api.classify_query(follow_up, bool(history))
+    follow_up_query = api.retrieval_query(follow_up, history, follow_up_route)
+    second_response = client.post("/api/chat", json={
+        "conversation_id": "photosynthesis-chat",
+        "message": follow_up,
+    })
+    assert second_response.status_code == 200
+    assert len(fake_llm.calls) == 2
+    assert len(fake_llm.calls[0]["results"]) == 1
+    assert len(fake_llm.calls[1]["results"]) == 1
+    assert first_route == "general"
+    assert first_query == first_question
+    assert follow_up_route == "explanation"
+    assert follow_up_query.startswith(first_question)
+    assert fake_llm.calls[0]["route"] == "general"
+    assert fake_llm.calls[1]["route"] == "explanation"
+    assert second_response.json()["mode"] == "local-rag-fallback"
+    assert "LLM answer failed; using local fallback" in caplog.text
+    assert "simulated Groq 429" in caplog.text
+    assert "Traceback" in caplog.text
+    assert [item["role"] for item in fake_llm.calls[1]["history"]] == [
+        "user", "assistant",
+    ]
+    assert fake_llm.calls[1]["history"][0]["content"] == first_question
+    assert fake_llm.calls[1]["history"][1]["content"] == "Answer 1"
+    assert "Photosynthesis converts sunlight" in fake_llm.calls[1]["results"][0]["content"]
 
 
 def test_documents_chats_and_retrieval_are_scoped_to_the_owner(tmp_path):

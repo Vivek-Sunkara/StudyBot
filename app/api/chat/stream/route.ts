@@ -17,12 +17,12 @@ const requestSchema = z.object({
   conversationId: z.string().min(1).max(100),
   language: z.enum(["auto", "English", "Telugu", "Hindi", "Tamil"]).default("auto"),
   messages: z.array(z.object({
-    id: z.string(),
+    id: z.string().min(1).max(200),
     role: z.enum(["user", "assistant"]),
     parts: z.array(z.object({
-      type: z.literal("text"),
-      text: z.string().max(24000),
-    })),
+      type: z.string().min(1).max(64),
+      text: z.string().max(24000).optional(),
+    }).passthrough()).max(100),
   })).min(1).max(40),
 });
 
@@ -124,12 +124,37 @@ export async function POST(request: Request) {
 
   const parsed = requestSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
+    if (process.env.NODE_ENV !== "production") {
+      console.warn(
+        "Invalid chat stream request",
+        parsed.error.issues.map(issue => ({
+          path: issue.path.join("."),
+          code: issue.code,
+          message: issue.message,
+        })),
+      );
+    }
     return NextResponse.json({ detail: "Invalid chat request." }, { status: 422 });
   }
-  const messages = parsed.data.messages as UIMessage[];
+  const messages: UIMessage[] = parsed.data.messages.map(message => ({
+    id: message.id,
+    role: message.role,
+    parts: message.parts.flatMap(part =>
+      part.type === "text" && typeof part.text === "string"
+        ? [{ type: "text" as const, text: part.text }]
+        : []
+    ),
+  }));
   const lastUserMessage = [...messages].reverse().find(message => message.role === "user");
   const question = messageText(lastUserMessage);
-  if (!question) return NextResponse.json({ detail: "Enter a question to continue." }, { status: 422 });
+  if (!question) {
+    if (process.env.NODE_ENV !== "production") {
+      console.warn("Chat stream request contained no text in its latest user message", {
+        messageCount: messages.length,
+      });
+    }
+    return NextResponse.json({ detail: "Enter a question to continue." }, { status: 422 });
+  }
 
   const contextResponse = await backendRequest(request, "/api/chat/context", {
     method: "POST",
@@ -141,6 +166,12 @@ export async function POST(request: Request) {
   });
   const context = await contextResponse.json().catch(() => ({}));
   if (!contextResponse.ok) {
+    if (process.env.NODE_ENV !== "production") {
+      console.warn("Chat context retrieval failed", {
+        status: contextResponse.status,
+        detail: context.detail || "No backend detail returned.",
+      });
+    }
     return NextResponse.json(
       { detail: context.detail || "Could not retrieve your study material." },
       { status: contextResponse.status },

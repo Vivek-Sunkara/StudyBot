@@ -17,7 +17,7 @@ FOLLOW_UP_RE = re.compile(
     re.IGNORECASE)
 CALCULATOR_RE = re.compile(
     r"\b(?:calculate|compute|evaluate|what is)\b.*"
-    r"(?:\d|pi\b|tau\b|sqrt\b|sin\b|cos\b|tan\b|log\b|mean\b|median\b)",
+    r"(?:\d|pi\b|tau\b|sqrt\b|sin\b|cos\b|tan\b|log\b)",
     re.IGNORECASE)
 DOCUMENT_RE = re.compile(
     r"\b(?:document|notes?|material|uploaded|source|according to|"
@@ -26,24 +26,62 @@ SUMMARY_RE = re.compile(
     r"\b(?:summar(?:y|ize|ise|ized|ised)|overview|give me the gist)\b",
     re.IGNORECASE,
 )
-VIDEO_RE = re.compile(r"\b(?:video|clip|footage|recording)\b", re.IGNORECASE)
-IMAGE_RE = re.compile(r"\b(?:image|picture|photo|diagram|figure)\b", re.IGNORECASE)
-DATA_RE = re.compile(
-    r"\b(?:csv|dataframe|data frame|column(?:s)?|header(?:s)?|row(?:s)?|"
-    r"count|average|avg|mean|median|sum|total|min(?:imum)?|max(?:imum)?|"
-    r"std(?:dev)?|correlation|quantile|dtype|data type|unique|missing values|"
-    r"describe|head|tail|pandas|dataset)\b",
+VIDEO_REFERENCE_RE = re.compile(
+    r"\b(?:this|that|attached|uploaded|my)\s+(?:video|clip|footage|recording)\b|"
+    r"\b(?:in|inside|within)\s+(?:this|that|the|my|attached|uploaded)\s+"
+    r"(?:video|clip|footage|recording)\b",
     re.IGNORECASE,
 )
+IMAGE_REFERENCE_RE = re.compile(
+    r"\b(?:this|that|attached|uploaded|my)\s+(?:image|picture|photo|diagram|figure)\b|"
+    r"\b(?:in|inside|within)\s+(?:this|that|the|my|attached|uploaded)\s+"
+    r"(?:image|picture|photo|diagram|figure)\b",
+    re.IGNORECASE,
+)
+DATA_REFERENCE_RE = re.compile(
+    r"\b(?:csv|dataframe|data frame|dataset|pandas|dtype|data type|missing values)\b|\.csv\b",
+    re.IGNORECASE,
+)
+DATA_FIELD_REQUEST_RE = re.compile(
+    r"\b(?:column names?|headers?|row count|number of rows)\b|"
+    r"\b(?:list|show|name)\b.{0,40}\b(?:columns?|headers?|rows?)\b",
+    re.IGNORECASE,
+)
+DATA_OPERATION_RE = re.compile(
+    r"\b(?:count|average|avg|mean|median|sum|total|min(?:imum)?|max(?:imum)?|"
+    r"std(?:dev)?|correlation|quantile|unique|describe|head|tail)\b",
+    re.IGNORECASE,
+)
+DATA_FIELD_OPERATION_RE = re.compile(
+    r"\b(?:count|average|avg|mean|median|sum|total|min(?:imum)?|max(?:imum)?|"
+    r"std(?:dev)?|correlation|quantile|unique)\b.{0,40}"
+    r"\b(?:columns?|headers?|rows?)\b",
+    re.IGNORECASE,
+)
+SNAKE_CASE_COLUMN_RE = re.compile(r"\b[a-z][a-z0-9]*_[a-z0-9_]+\b", re.IGNORECASE)
+
+
+def is_data_query(query):
+    return bool(
+        DATA_FIELD_REQUEST_RE.search(query)
+        or DATA_FIELD_OPERATION_RE.search(query)
+        or (
+            DATA_OPERATION_RE.search(query)
+            and (
+                DATA_REFERENCE_RE.search(query)
+                or SNAKE_CASE_COLUMN_RE.search(query)
+            )
+        )
+    )
 
 
 def classify_query(query, has_history=False):
     if GREETING_RE.match(query.strip()):
         return "conversation"
+    if is_data_query(query):
+        return "data"
     if CALCULATOR_RE.search(query):
         return "calculator"
-    if DATA_RE.search(query):
-        return "data"
     if FOLLOW_UP_RE.match(query.strip()) and has_history:
         return "explanation"
     if EXPLANATION_RE.search(query):
@@ -67,9 +105,9 @@ def requests_document_summary(query):
     return bool(SUMMARY_RE.search(query) and DOCUMENT_RE.search(query))
 
 def requested_media_kind(query):
-    if VIDEO_RE.search(query):
+    if VIDEO_REFERENCE_RE.search(query):
         return "video"
-    if IMAGE_RE.search(query):
+    if IMAGE_REFERENCE_RE.search(query):
         return "image"
     return None
 

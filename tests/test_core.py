@@ -6,7 +6,10 @@ from api.app.language import detect_script
 from api.app.documents import extract_document
 from api.app.db import Database
 from api.app.rag import RAG, tokenize
-from api.app.routing import calculator_expression, classify_query, retrieval_query, requests_document_summary
+from api.app.routing import (
+    calculator_expression, classify_query, requested_media_kind, retrieval_query,
+    requests_document_summary,
+)
 from api.app.llm import SYSTEM
 from api.index import _local_data_fallback
 
@@ -69,6 +72,45 @@ def test_rag_matches_hyphenated_terms_to_separate_query_words(tmp_path):
     assert len(results) == 1
     assert "Edge-detection" in results[0]["content"]
     assert tokenize("student's images") == tokenize("student image")
+
+
+def test_image_processing_topic_search_includes_text_document(tmp_path):
+    database = Database(str(Path(tmp_path) / "image-processing.db"))
+    document_id = database.create_document("vision.txt", ".txt", owner_id="student")
+    database.insert_chunks(document_id, [
+        {
+            "page": page,
+            "section": "",
+            "content": "Image processing filters improve image quality and analyze images.",
+        }
+        for page in range(1, 13)
+    ] + [
+        {
+            "page": 13,
+            "section": "",
+            "content": "An image is a visual representation made of pixels.",
+        },
+        {
+            "page": 14,
+            "section": "",
+            "content": "Digital image processing is the use of computer algorithms to analyze digital images.",
+        },
+    ])
+    query = "Define an image and image processing."
+    media_kind = requested_media_kind(query)
+
+    results = RAG(database).search(
+        query,
+        owner_id="student",
+        document_ids=[str(document_id)],
+        kinds={media_kind} if media_kind else None,
+    )
+
+    assert results
+    retrieved_text = " ".join(result["content"] for result in results)
+    assert "An image is a visual representation" in retrieved_text
+    assert "Digital image processing is the use" in retrieved_text
+
 
 def test_rag_recalculates_bm25_statistics_for_selected_documents(tmp_path):
     database = Database(str(Path(tmp_path) / "selected-document.db"))
@@ -199,12 +241,25 @@ def test_query_routing():
     assert classify_query("How are you?") == "conversation"
     assert classify_query("నమస్కారం") == "conversation"
     assert classify_query("What is photosynthesis?") == "general"
+    assert classify_query("What is max pooling?") == "general"
+    assert classify_query("What does average pooling compute?") == "general"
+    assert classify_query("What is mean squared error?") == "general"
+    assert classify_query("What is the mean of 2 and 4?") == "calculator"
+    assert classify_query("Count the rows in this table") == "data"
     assert classify_query("Explain this in detail") == "explanation"
     assert classify_query("What does the document say about overfitting?") == "document"
     assert classify_query("Calculate (437/512)*100") == "calculator"
     assert classify_query("What are the column names in results.csv?") == "data"
     assert classify_query("Describe the dataset") == "data"
     assert classify_query("average of original_bytes") == "data"
+
+
+def test_media_filter_only_applies_to_references_to_uploaded_media():
+    assert requested_media_kind("What is an image and image processing?") is None
+    assert requested_media_kind("What is video processing?") is None
+    assert requested_media_kind("What does this image show?") == "image"
+    assert requested_media_kind("What is happening in the uploaded video?") == "video"
+
 
 def test_document_summary_retrieves_indexed_chunks_without_keyword_overlap():
     assert requests_document_summary("Can you summarize the document?")
