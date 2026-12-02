@@ -9,7 +9,8 @@ EXPLANATION_RE = re.compile(
     r"\b(explain|simplify|clarify|give examples?|provide examples?|"
     r"explain further|explain it more|in detail|clearly)\b", re.IGNORECASE)
 FOLLOW_UP_RE = re.compile(
-    r"^(?:explain it more|explain further|what about (?:this|that|it)|"
+    r"^(?:(?:why|how|what|where|when|who|which)\s*[?.!]*|"
+    r"explain it more|explain further|what about .+|"
     r"give (?:an )?example|simplify (?:this|that|it)|tell me more|"
     r"(?:what|why|how|where|when|who|which)\b.{0,80}\b"
     r"(?:it|this|that|they|them|these|those|its|their|above)\b.*)$",

@@ -105,6 +105,43 @@ def test_chat_context_retrieves_hyphenated_document_terms_without_groq(tmp_path,
     assert result["results"][0]["page"] == 3
     assert "Edge-detection finds object boundaries" in result["fallback_answer"]
 
+def test_chat_context_uses_previous_topic_for_short_follow_up_without_groq(
+    tmp_path, monkeypatch,
+):
+    database = Database(str(Path(tmp_path) / "short-follow-up.db"))
+    document_id = database.create_document("biology.txt", ".txt", owner_id="student")
+    database.insert_chunks(document_id, [{
+        "page": 1,
+        "section": "",
+        "content": "Photosynthesis converts sunlight into glucose.",
+    }])
+    database.ensure_conversation("follow-up-chat", "student")
+    database.add_message(
+        "follow-up-chat", "user", "What is photosynthesis?", owner_id="student",
+    )
+    database.add_message(
+        "follow-up-chat", "assistant", "It converts sunlight into glucose.",
+        owner_id="student",
+    )
+
+    class DisabledLLM:
+        enabled = False
+
+    monkeypatch.setattr(api, "db", database)
+    monkeypatch.setattr(api, "rag", RAG(database))
+    monkeypatch.setattr(api, "llm", DisabledLLM())
+
+    result = api.chat_context(
+        api.ChatContextRequest(
+            conversation_id="follow-up-chat",
+            message="Why?",
+        ),
+        {"id": "student"},
+    )
+
+    assert len(result["results"]) == 1
+    assert "Photosynthesis converts sunlight" in result["fallback_answer"]
+
 
 def test_documents_chats_and_retrieval_are_scoped_to_the_owner(tmp_path):
     database = Database(str(Path(tmp_path) / "scope.db"))
