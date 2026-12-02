@@ -10,7 +10,9 @@ EXPLANATION_RE = re.compile(
     r"explain further|explain it more|in detail|clearly)\b", re.IGNORECASE)
 FOLLOW_UP_RE = re.compile(
     r"^(?:explain it more|explain further|what about (?:this|that|it)|"
-    r"give (?:an )?example|simplify (?:this|that|it)|tell me more)\W*$",
+    r"give (?:an )?example|simplify (?:this|that|it)|tell me more|"
+    r"(?:what|why|how|where|when|who|which)\b.{0,80}\b"
+    r"(?:it|this|that|they|them|these|those|its|their|above)\b.*)$",
     re.IGNORECASE)
 CALCULATOR_RE = re.compile(
     r"\b(?:calculate|compute|evaluate|what is)\b.*"

@@ -101,6 +101,26 @@ class LLM:
         )
         return response.choices[0].message.content or text
 
+    def expand_search_query(self, query):
+        response = self.client.chat.completions.create(
+            model=settings.groq_chat_model,
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "Rewrite the study question as a short document-search query. "
+                        "Include the key concepts, likely synonyms, and common technical "
+                        "terms that a source may use. Return only search words or short "
+                        "phrases; do not answer the question."
+                    ),
+                },
+                {"role": "user", "content": query},
+            ],
+            temperature=0,
+            max_completion_tokens=120,
+        )
+        return (response.choices[0].message.content or "").strip()[:500]
+
     def answer(self, question, language, results, executor, schemas,
                history=None, route="general", data_files=None):
         context = "\n\n".join(
@@ -125,12 +145,12 @@ class LLM:
         logs = []
         for attempt in range(3):
             r = self.client.chat.completions.create(
-                model=settings.groq_model,
+                model=settings.groq_chat_model,
                 messages=messages,
                 tools=schemas,
                 tool_choice="required" if route == "data" and attempt == 0 else "auto",
                 temperature=0.2,
-                max_completion_tokens=1200,
+                max_completion_tokens=900,
             )
             m = r.choices[0].message
             if not m.tool_calls:

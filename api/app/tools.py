@@ -82,20 +82,22 @@ TOOL_SCHEMAS = [{
     }
 }]
 
-def execute_tool(name, arguments, database=None):
+def execute_tool(name, arguments, database=None, owner_id=None):
     if name == "analyze_data":
         if database is None:
             raise ValueError("Data analysis is unavailable")
         from api.app.data_tools import analyze_csv, modified_filename
-        document = database.document_info(arguments["file_id"])
+        document = database.document_info(arguments["file_id"], owner_id=owner_id)
         if document is None:
             raise ValueError("CSV not found. Use the exact uploaded filename or file ID.")
-        data = database.document_bytes(arguments["file_id"])
+        data = database.document_bytes(arguments["file_id"], owner_id=owner_id)
         if not document or not data or document["file_type"] != ".csv":
             raise ValueError("The file must be an uploaded CSV with available source data")
         result = analyze_csv(data, arguments["operation"], arguments.get("parameters"))
         if isinstance(result, bytes):
-            new_id = database.create_document(modified_filename(document["filename"]), ".csv", "data", result)
+            new_id = database.create_document(
+                modified_filename(document["filename"]), ".csv", "data", result, owner_id=owner_id
+            )
             return {"modified_file_id": str(new_id), "filename": modified_filename(document["filename"])}
         return result
     if name != "calculate":

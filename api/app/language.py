@@ -18,4 +18,4 @@ def detect_script(text):
     for name in ("Telugu","Hindi","Tamil","Kannada","Malayalam","Bengali","Gujarati","Gurmukhi"):
         if counts[name]:
             return name
-    return "English/Latin" if counts["Latin"] else "Unknown"
+    return "English" if counts["Latin"] else "Unknown"

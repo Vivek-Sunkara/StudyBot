@@ -34,13 +34,41 @@ Copy `.env.example` to `.env` and set `MONGODB_URI` and `MONGODB_DATABASE` for p
 For image descriptions, optionally set `GROQ_VISION_MODEL` (the default is
 `qwen/qwen3.8-27b`).
 
+Authentication supports account registration, sign-in, and email OTP password
+recovery. Configure `AUTH_SECRET` with a randomly generated value of at least 32
+characters, plus `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, and
+`SMTP_FROM_EMAIL` to deliver reset codes. Use SMTP port `465` for implicit TLS;
+other ports use STARTTLS. Reset codes expire after 10 minutes and allow five
+verification attempts. Without SMTP configured, password-reset email delivery
+is unavailable. Documents, conversations, exams, saved gaps, and mastery history
+are scoped to the signed-in account.
+
+The chat retrieves chunks from the user's documents and streams grounded answers
+with source references. Chat uses `GROQ_CHAT_MODEL` (default
+`openai/gpt-oss-20b`) to reduce response latency; set `GROQ_MODEL` to choose the
+exam-generation and translation model. Set `GROQ_EXAM_MODEL` to override the
+exam model; if that model request fails, exam generation makes one attempt with
+`GROQ_CHAT_MODEL` (or `openai/gpt-oss-20b`). Large or rate-limited requests are
+retried with fewer, shorter retrieved chunks before the model fallback. Both
+require `GROQ_API_KEY`. Exam
+generation requires at least one indexed text document and will not create
+questions when the model is unavailable. Exams identify major topics in the
+selected retrieved chunks and generate the chosen 5 to 10 questions for each topic
+in grounded batches. Exam attempts and confidence-weighted
+topic mastery are stored alongside the user's other data.
+If the Next.js server and FastAPI service run on different hosts, set
+`STUDYRAG_API_URL` to the FastAPI base URL so streaming chat and exam generation
+can reach the authenticated API.
+
 Install Node dependencies from the repository root:
 
     npm install
 
 Run API directly:
 
-    uvicorn api.index:app --reload --port 8000
+From the repository root, with the project virtual environment activated:
+
+    python -m uvicorn api.index:app --reload --port 8000
 
 Or use Vercel locally so frontend and FastAPI share one origin:
 
@@ -54,8 +82,8 @@ Or use Vercel locally so frontend and FastAPI share one origin:
 ## Deployment
 
 Vercel can deploy Next.js and FastAPI together. Set `MONGODB_URI`, `MONGODB_DATABASE`,
-`GROQ_API_KEY`, and `GROQ_MODEL` as Vercel environment variables. Add the deployment
-network access rule in MongoDB Atlas.
+`GROQ_API_KEY`, `GROQ_MODEL`, `AUTH_SECRET`, and the SMTP settings above as Vercel
+environment variables. Add the deployment network access rule in MongoDB Atlas.
 
 The included 4 MB upload limit is deliberate because serverless request payloads
 are constrained. For large production video uploads, use direct object storage and
