@@ -62,7 +62,6 @@ export default function Home() {
   const pathname=usePathname();
   const router=useRouter();
   const [documents,setDocuments]=useState<KnowledgeDocument[]>([]);
-  const [chatDocuments,setChatDocuments]=useState<KnowledgeDocument[]>([]);
   const [chats,setChats]=useState<Conversation[]>([]);
   const [topicMastery,setTopicMastery]=useState<TopicMastery[]>([]);
   const [knowledgeGaps,setKnowledgeGaps]=useState<KnowledgeGap[]>([]);
@@ -92,11 +91,6 @@ export default function Home() {
     const response=await fetch("/api/chats");
     if(response.ok)setChats(await response.json());
   },[]);
-  const refreshChatDocuments=useCallback(async(id:string)=>{
-    const response=await fetch(`/api/chats/${encodeURIComponent(id)}/documents`);
-    if(response.ok)setChatDocuments(await response.json());
-    else if(response.status===404)setChatDocuments([]);
-  },[]);
   const refreshGaps=useCallback(async()=>{
     const response=await fetch("/api/gaps");
     if(!response.ok)throw new Error("Could not refresh topic mastery.");
@@ -108,7 +102,6 @@ export default function Home() {
   const newChat=()=>{
     setConversationId(crypto.randomUUID());
     setInitialMessages([]);
-    setChatDocuments([]);
     setPrompt("");
     setView("chat");
     setStatus("New study session");
@@ -141,7 +134,6 @@ export default function Home() {
     setConversationId(id);
     setInitialMessages(history);
     setView("chat");
-    await refreshChatDocuments(id);
     return true;
   }
   async function restoreMostRecentChat(availableChats:Conversation[]) {
@@ -151,23 +143,23 @@ export default function Home() {
     newChat();
   }
 
-  async function renameItem(item:KnowledgeDocument|Conversation,type:"library"|"chat",requestedName:string) {
+  async function renameItem(item:KnowledgeDocument|Conversation,type:"library"|"chat",requestedName:string):Promise<boolean> {
     const name=requestedName.trim();
-    if(!name){setStatus("Name cannot be empty");return;}
+    if(!name){setStatus("Name cannot be empty");return false;}
     const response=await fetch(`/api/${type==="library"?"library":"chats"}/${item.id}`,{
       method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({name}),
     });
     const data=await response.json().catch(()=>({}));
-    if(!response.ok){setStatus(data.detail||"Rename failed");return;}
+    if(!response.ok){setStatus(data.detail||"Rename failed");return false;}
     setStatus("Renamed successfully");
     await (type==="library"?refreshKnowledge():refreshChats());
+    return true;
   }
   async function deleteItem(item:KnowledgeDocument) {
     if(!window.confirm(`Delete ${item.filename}?`))return;
     const response=await fetch(`/api/library/${item.id}`,{method:"DELETE"});
     if(!response.ok){setStatus("Could not delete this item");return;}
     await refreshKnowledge();
-    await refreshChatDocuments(conversationId);
   }
   async function deleteChat(item:Conversation) {
     if(!window.confirm(`Delete ${item.title}?`))return;
@@ -177,30 +169,23 @@ export default function Home() {
     await refreshChats();
   }
 
-  async function upload(file:File,attachToChat:boolean,selectedKind?:"document"|"image"|"video"):Promise<UploadResult|null> {
+  async function upload(file:File,attachToChat:boolean):Promise<UploadResult|null> {
     if(file.size>LIMIT_MB*1024*1024){setStatus(`Maximum file size is ${LIMIT_MB} MB`);return null;}
-    const kind=selectedKind||(file.type.startsWith("image/")?"image":file.type.startsWith("video/")?"video":"document");
-    const endpoint=kind==="image"?"/api/analyze-image":kind==="video"?"/api/analyze-video":"/api/documents";
     setUploading(true);setStatus(`Reading ${file.name}...`);
     try {
       const form=new FormData();
       form.append("file",file);
       if(attachToChat)form.append("conversation_id",conversationId);
-      const response=await fetch(endpoint,{method:"POST",body:form});
+      const response=await fetch("/api/documents",{method:"POST",body:form});
       const data=await response.json().catch(()=>({}));
       if(!response.ok)throw new Error(data.detail||"Processing failed");
-      const content=kind==="document"
-        ?`${file.name} is now searchable in this chat. ${data.chunks} knowledge chunks indexed.`
-        :kind==="image"?(data.description||data.note||"Image attached.")
-          :(data.note||"Video analysis complete.");
       const result:UploadResult={
-        content,
-        media:{type:kind,url:URL.createObjectURL(file),name:file.name},
-        indexed:kind==="image"?Boolean(data.indexed):true,
+        content:`${file.name} is now searchable in this chat. ${data.chunks} knowledge chunks indexed.`,
+        media:{type:"document",url:URL.createObjectURL(file),name:file.name},
+        indexed:true,
       };
-      setStatus(kind==="document"?"Document indexed":kind==="image"?(data.indexed?"Image understood and indexed":"Image diagnostics ready"):"Video analysis ready");
+      setStatus("Document indexed");
       await Promise.all([refreshKnowledge(),refreshChats()]);
-      if(attachToChat)await refreshChatDocuments(conversationId);
       return attachToChat?result:null;
     } catch(error) {
       const message=error instanceof Error?error.message:"Could not process this file.";
@@ -269,7 +254,7 @@ export default function Home() {
     setAuthUser(null);setAuthMode("login");
     setAuthFields(fields=>({...fields,password:"",otp:"",newPassword:""}));
     setAuthMessage("");setAuthError("");
-    setDocuments([]);setChatDocuments([]);setChats([]);
+    setDocuments([]);setChats([]);
     setTopicMastery([]);setKnowledgeGaps([]);
     setInitialMessages([]);setConversationId(crypto.randomUUID());setView("chat");
     router.replace("/");
@@ -328,7 +313,6 @@ export default function Home() {
     if(authReady&&authUser&&(pathname==="/login"||pathname==="/signup"))router.replace("/");
   },[authReady,authUser,pathname,router]);
 
-  const currentChatTitle=chats.find(chat=>chat.id===conversationId)?.title||"New study session";
   if(!authReady&&pathname!=="/")return <main className="auth-shell"><div className="auth-loading">Opening your study space…</div></main>;
   if(!authUser&&pathname==="/")return <main className="landing-shell">
     <header className="landing-header">
@@ -372,11 +356,14 @@ export default function Home() {
   return <main className="app-shell">
     <Sidebar
       view={view}
-      documents={chatDocuments}
-      currentChatTitle={currentChatTitle}
+      documents={documents}
+      chats={chats}
+      currentConversationId={conversationId}
       userName={authUser.name}
       onNavigate={nextView=>{setView(nextView);if(nextView==="exam")setExamWeakTopics([]);if(nextView==="chat")focusChat();}}
       onNewChat={newChat}
+      onOpenChat={id=>void openChat(id)}
+      onRenameChat={(item,name)=>renameItem(item,"chat",name)}
       onSignOut={signOut}
       renderIcon={name=><Icon name={name}/>}
     />
@@ -412,10 +399,10 @@ export default function Home() {
         documents={documents}
         chats={chats}
         onNewChat={newChat}
-        onUpload={(_kind,file)=>{void upload(file,false,_kind);}}
+        onUpload={file=>{void upload(file,false);}}
         onOpenChat={id=>void openChat(id)}
-        onRenameDocument={(item,name)=>renameItem(item,"library",name)}
-        onRenameChat={(item,name)=>renameItem(item,"chat",name)}
+        onRenameDocument={async(item,name)=>{await renameItem(item,"library",name);}}
+        onRenameChat={async(item,name)=>{await renameItem(item,"chat",name);}}
         onDeleteDocument={item=>void deleteItem(item)}
         onDeleteChat={item=>void deleteChat(item)}
         renderIcon={name=><Icon name={name}/>}

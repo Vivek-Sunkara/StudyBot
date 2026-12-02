@@ -7,7 +7,7 @@ type Props={
   documents:KnowledgeDocument[];
   chats:Conversation[];
   onNewChat:()=>void;
-  onUpload:(kind:"document"|"image"|"video",file:File)=>void;
+  onUpload:(file:File)=>void;
   onOpenChat:(id:string)=>void;
   onRenameDocument:(item:KnowledgeDocument,name:string)=>Promise<void>;
   onRenameChat:(item:Conversation,name:string)=>Promise<void>;
@@ -23,8 +23,6 @@ export function LibraryView({
   const [editingKey,setEditingKey]=useState<string|null>(null);
   const [editingName,setEditingName]=useState("");
   const docsInput=useRef<HTMLInputElement>(null);
-  const imageInput=useRef<HTMLInputElement>(null);
-  const videoInput=useRef<HTMLInputElement>(null);
   const groups=["document","image","video"] as const;
 
   function startRename(key:string,name:string) {
@@ -46,11 +44,9 @@ export function LibraryView({
       <section className="dashboard-section">
         <div className="section-heading"><div><h2>Library</h2><p>{documents.length} uploaded items</p></div><div className="library-add">
           <button className="icon-button" onClick={()=>docsInput.current?.click()} title="Add document" aria-label="Add document">{renderIcon("document")}</button>
-          <button className="icon-button" onClick={()=>imageInput.current?.click()} title="Add image" aria-label="Add image">{renderIcon("image")}</button>
-          <button className="icon-button" onClick={()=>videoInput.current?.click()} title="Add video" aria-label="Add video">{renderIcon("video")}</button>
         </div></div>
-        <div className="library-list">{groups.map(kind=><div className="library-group" key={kind}>
-          <h3>{renderIcon(kind)}{kind}s</h3>
+        <div className="library-list">{groups.filter(kind=>kind==="document"||documents.some(item=>item.kind===kind)).map(kind=><div className="library-group" key={kind}>
+          <h3>{renderIcon(kind)}{kind==="document"?"Documents":kind==="image"?"Saved images":"Saved videos"}</h3>
           {documents.filter(item=>item.kind===kind).map(item=>{
             const key=`library:${item.id}`;
             return <div className="library-item" key={String(item.id)}>
@@ -64,7 +60,7 @@ export function LibraryView({
                 :<><button className="icon-button" onClick={()=>startRename(key,item.filename)} title="Rename" aria-label={`Rename ${item.filename}`}>✎</button><button className="icon-button danger" onClick={()=>onDeleteDocument(item)} title="Delete" aria-label={`Delete ${item.filename}`}>×</button></>}
             </div>;
           })}
-          {!documents.some(item=>item.kind===kind)&&<p className="empty-state">No {kind}s uploaded yet.</p>}
+          {kind==="document"&&!documents.some(item=>item.kind===kind)&&<p className="empty-state">No documents uploaded yet.</p>}
         </div>)}</div>
       </section>
       <section className="dashboard-section">
@@ -85,8 +81,6 @@ export function LibraryView({
         {!chats.length&&<p className="empty-state">No previous chats yet.</p>}</div>
       </section>
     </div>
-    <input ref={docsInput} hidden type="file" accept=".pdf,.docx,.txt,.md,.csv" onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)onUpload("document",file);}}/>
-    <input ref={imageInput} hidden type="file" accept="image/*" onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)onUpload("image",file);}}/>
-    <input ref={videoInput} hidden type="file" accept="video/*" onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)onUpload("video",file);}}/>
+    <input ref={docsInput} hidden type="file" accept=".pdf,.docx,.txt,.md,.csv" onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)onUpload(file);}}/>
   </section>;
 }

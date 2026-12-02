@@ -68,7 +68,7 @@ export function Composer({busy,uploading,onSend,onUpload,onStatus,renderIcon,pro
       ref={fileInput}
       hidden
       type="file"
-      accept=".pdf,.docx,.txt,.md,.csv,image/*,video/*"
+      accept=".pdf,.docx,.txt,.md,.csv"
       onChange={event=>{
         const file=event.target.files?.[0];
         event.target.value="";

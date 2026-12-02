@@ -18,7 +18,7 @@ type Props = {
   onUpload:(file:File)=>Promise<UploadResult|null>;
   onStatus:(message:string)=>void;
   onChatsChanged:()=>Promise<void>;
-  onUploadPicker:(kind:"document"|"image"|"video")=>void;
+  onUploadPicker:()=>void;
   onPrompt:(prompt:string)=>void;
   prompt:string;
   onPromptConsumed:()=>void;
@@ -154,11 +154,9 @@ export function ChatView({
           <h1>Let&apos;s study something new.</h1><p>Learn Smarter with Your AI Study Assistant</p>
           <div className="action-grid">
             <button className="action-card cyan" onClick={()=>document.querySelector<HTMLTextAreaElement>(".chat-composer textarea")?.focus()}><span className="action-icon">{renderIcon("chat")}</span><strong>Chat with your sources</strong><b>→</b></button>
-            <button className="action-card blue" onClick={()=>onUploadPicker("document")}><span className="action-icon">{renderIcon("document")}</span><strong>Upload a document</strong><b>→</b></button>
-            <button className="action-card violet" onClick={()=>onUploadPicker("image")}><span className="action-icon">{renderIcon("image")}</span><strong>Analyze an image</strong><b>→</b></button>
-            <button className="action-card lavender" onClick={()=>onUploadPicker("video")}><span className="action-icon">{renderIcon("video")}</span><strong>Analyze a video</strong><b>→</b></button>
+            <button className="action-card blue" onClick={onUploadPicker}><span className="action-icon">{renderIcon("document")}</span><strong>Upload a document</strong><b>→</b></button>
             <button className="action-card gold" onClick={()=>onPrompt("Calculate ")}><span className="action-icon">{renderIcon("calculator")}</span><strong>Use calculator</strong><b>→</b></button>
-            <button className="action-card pink" onClick={()=>onPrompt("Summarize the uploaded material")}><span className="action-icon">{renderIcon("list")}</span><strong>Summarize</strong><b>→</b></button>
+            <button className="action-card pink" onClick={()=>void submit("Summarize the uploaded material")}><span className="action-icon">{renderIcon("list")}</span><strong>Summarize</strong><b>→</b></button>
           </div>
         </section>}
         {messages.map((message,index)=>{
